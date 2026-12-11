@@ -52,7 +52,6 @@ impl<T: bytemuck::Pod + num::Zero + bounding_box::Num> NdRoiZeroPadded<T, ndarra
 
         let padded_top_left = padded.min_vertex();
         let original_roi_in_padded = original.move_origin(padded_top_left);
-        dbg!(&padded_top_left, &original_roi_in_padded);
 
         use bounding_box::roi::Roi;
         let original_segment = self.roi(original).expect("original roi should be valid");

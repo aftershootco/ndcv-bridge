@@ -128,63 +128,63 @@ pub trait Orient<T: bytemuck::Pod, D: ndarray::Dimension> {
     }
 }
 
-impl<T: bytemuck::Pod + Copy, S: ndarray::Data<Elem = T>> Orient<T, ndarray::Ix3>
-    for ArrayBase<S, ndarray::Ix3>
+trait ImageDimension: ndarray::Dimension {}
+
+impl ImageDimension for ndarray::Ix2 {}
+impl ImageDimension for ndarray::Ix3 {}
+
+impl<T, S, D> Orient<T, D> for ArrayBase<S, D>
+where
+    T: bytemuck::Pod,
+    S: ndarray::Data<Elem = T>,
+    D: ImageDimension,
 {
-    fn flip(&self, flip: FlipFlag) -> Array<T, ndarray::Ix3> {
-        match flip {
-            FlipFlag::Mirror => self.slice(ndarray::s![.., ..;-1, ..]),
-            FlipFlag::Water => self.slice(ndarray::s![..;-1, .., ..]),
-            FlipFlag::Both => self.slice(ndarray::s![..;-1, ..;-1, ..]),
+    fn orient(&self, orientation: Orientation) -> Array<T, D> {
+        use ndarray::Axis;
+
+        let mut view = self.view();
+        let rows = Axis(0);
+        let cols = Axis(1);
+        match orientation {
+            Orientation::NoRotation | Orientation::Unknown => {}
+            Orientation::Mirror => view.invert_axis(cols),
+            Orientation::Water => view.invert_axis(rows),
+            Orientation::Clock180 => {
+                view.invert_axis(rows);
+                view.invert_axis(cols);
+            }
+            Orientation::Clock90 => {
+                view.swap_axes(0, 1);
+                view.invert_axis(cols);
+            }
+            Orientation::Clock270 => {
+                view.swap_axes(0, 1);
+                view.invert_axis(rows);
+            }
+            Orientation::MirrorClock270 => view.swap_axes(0, 1),
+            Orientation::MirrorClock90 => {
+                view.swap_axes(0, 1);
+                view.invert_axis(rows);
+                view.invert_axis(cols);
+            }
         }
-        .as_standard_layout()
-        .to_owned()
+        view.as_standard_layout().into_owned()
     }
 
-    fn owned(&self) -> Array<T, ndarray::Ix3> {
+    fn flip(&self, flip: FlipFlag) -> Array<T, D> {
+        self.orient(match flip {
+            FlipFlag::Mirror => Orientation::Mirror,
+            FlipFlag::Water => Orientation::Water,
+            FlipFlag::Both => Orientation::Clock180,
+        })
+    }
+
+    fn rotate(&self, rotation: RotationFlag) -> Array<T, D> {
+        self.orient(rotation.to_orientation())
+    }
+
+    fn owned(&self) -> Array<T, D> {
         self.to_owned()
-    }
-
-    fn rotate(&self, rotation: RotationFlag) -> Array<T, ndarray::Ix3> {
-        match rotation {
-            RotationFlag::Clock90 => self
-                .view()
-                .permuted_axes([1, 0, 2])
-                .flip(FlipFlag::Mirror)
-                .to_owned(),
-            RotationFlag::Clock180 => self.flip(FlipFlag::Both).to_owned(),
-            RotationFlag::Clock270 => self
-                .view()
-                .permuted_axes([1, 0, 2])
-                .flip(FlipFlag::Water)
-                .to_owned(),
-        }
-    }
-}
-
-impl<T: bytemuck::Pod + Copy, S: ndarray::Data<Elem = T>> Orient<T, ndarray::Ix2>
-    for ArrayBase<S, ndarray::Ix2>
-{
-    fn flip(&self, flip: FlipFlag) -> Array<T, ndarray::Ix2> {
-        match flip {
-            FlipFlag::Mirror => self.slice(ndarray::s![.., ..;-1,]),
-            FlipFlag::Water => self.slice(ndarray::s![..;-1, ..,]),
-            FlipFlag::Both => self.slice(ndarray::s![..;-1, ..;-1,]),
-        }
-        .as_standard_layout()
-        .to_owned()
-    }
-
-    fn owned(&self) -> Array<T, ndarray::Ix2> {
-        self.to_owned()
-    }
-
-    fn rotate(&self, rotation: RotationFlag) -> Array<T, ndarray::Ix2> {
-        match rotation {
-            RotationFlag::Clock90 => self.t().flip(FlipFlag::Mirror).to_owned(),
-            RotationFlag::Clock180 => self.flip(FlipFlag::Both).to_owned(),
-            RotationFlag::Clock270 => self.t().flip(FlipFlag::Water).to_owned(),
-        }
     }
 }
 

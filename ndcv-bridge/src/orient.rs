@@ -191,7 +191,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ndarray::{Array2, array};
+    use ndarray::{Array2, Array3, array, s};
 
     #[test]
     fn orientation_inverse_swaps_only_the_90s() {
@@ -287,6 +287,46 @@ mod tests {
     }
 
     #[test]
+    fn mirrored_quarter_turns_reflect_across_opposite_diagonals() {
+        let image = grid();
+        assert_eq!(
+            image.orient(Orientation::MirrorClock270),
+            array![[0, 10], [1, 11], [2, 12]]
+        );
+        assert_eq!(
+            image.orient(Orientation::MirrorClock90),
+            array![[12, 2], [11, 1], [10, 0]]
+        );
+    }
+
+    #[test]
+    fn rotate_packs_a_strided_rgb_crop_and_preserves_channels() {
+        let image = Array3::from_shape_fn((2, 5, 3), |(y, x, c)| (100 * y + 10 * x + c) as u8);
+        let crop = image.slice(s![..;-1, 1..5;2, ..]);
+        let rotated = crop.rotate(RotationFlag::Clock90);
+
+        assert_eq!(rotated.dim(), (2, 2, 3));
+        assert_eq!(
+            rotated.as_slice().unwrap(),
+            &[10, 11, 12, 110, 111, 112, 30, 31, 32, 130, 131, 132]
+        );
+        assert_eq!(rotated.unorient(Orientation::Clock90), crop);
+    }
+
+    #[test]
+    fn quarter_turn_handles_single_row_and_empty_images() {
+        let row = array![[1, 2, 3]];
+        assert_eq!(row.rotate(RotationFlag::Clock90), array![[1], [2], [3]]);
+
+        for (rows, cols) in [(0, 4), (4, 0), (0, 0)] {
+            let empty = Array3::<u8>::zeros((rows, cols, 3));
+            let rotated = empty.rotate(RotationFlag::Clock90);
+            assert_eq!(rotated.dim(), (cols, rows, 3));
+            assert_eq!(rotated.unorient(Orientation::Clock90), empty);
+        }
+    }
+
+    #[test]
     fn orient_unorient_round_trips() {
         let g = grid();
         for o in [
@@ -296,6 +336,9 @@ mod tests {
             Orientation::Water,
             Orientation::Clock90,
             Orientation::Clock270,
+            Orientation::MirrorClock270,
+            Orientation::MirrorClock90,
+            Orientation::Unknown,
         ] {
             let oriented = g.orient(o);
             let restored = oriented.unorient(o);
